@@ -1,0 +1,11 @@
+Host master
+    HostName 192.168.79.100
+Host node1
+    HostName 192.168.79.101
+Host node2
+    HostName 192.168.79.102
+Host master node1 node2
+    User root
+    IdentityFile ~/.ssh/k8s_lab
+    IdentitiesOnly yes
+    ConnectTimeout 6

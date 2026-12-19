@@ -1,0 +1,1 @@
+{"version":"2.0.0","tasks":[{"label":"Upload current YAML to master","type":"process","command":"scp.exe","args":["${file}","master:/root/"],"problemMatcher":[]}]}
