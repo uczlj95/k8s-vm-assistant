@@ -2,13 +2,13 @@
 
 ## 运行结构
 
-src/Connections.cs 负责连接设置、校验和保存。src/Lab.cs 包含 WinForms 主窗口、网络探测、子进程管理和 SSH 密码提示窗口。build.ps1 调用系统自带的 64 位 Framework C# 编译器，引用 Microsoft.VisualBasic 的输入框组件，无需安装 NuGet 包。程序直接调用 Windows OpenSSH，不依赖 Kubernetes API，集群初始化前也可使用。
+src/Connections.cs 管理设置窗口，Node.cs 校验节点，ConfigStore.cs 读写配置，RemoteService.cs 管理端口检测和按需创建的子进程，OutputBuffer.cs 负责批量显示。src/Lab.cs 包含 WinForms 主窗口、网络探测、子进程管理和 SSH 密码提示窗口。build.ps1 调用系统自带的 64 位 Framework C# 编译器，引用 Microsoft.VisualBasic 的输入框组件，无需安装 NuGet 包。程序直接调用 Windows OpenSSH，不依赖 Kubernetes API，集群初始化前也可使用。
 
 | 入口 | 行为 |
 | --- | --- |
-| Probe | 保存设置后每 8 秒探测三台主机的 指定 TCP 端口，单次等待约 2.2 秒。可达只表示端口响应。 |
+| Probe | 保存设置或点击「刷新状态」时探测已启用节点的指定 TCP 端口，不做后台轮询，单次等待约 2.2 秒。可达只表示端口响应。 |
 | Execute | 读取勾选项，多机确认后逐台启动异步任务。同一主机已有任务时拒绝重复启动。 |
-| Run / ReadLines | 通过标准输入传入 UTF-8 脚本，分别异步读取 stdout 和 stderr，等待两路结束与进程退出。 |
+| RemoteService.Execute / Drain | 通过标准输入传入 UTF-8 脚本，分别异步读取 stdout 和 stderr，等待两路结束与进程退出。 |
 | Setup | 读取本机公钥，调用 SSH 在远端用户目录创建 .ssh 并按行去重追加 authorized_keys。 |
 | Transfer | 通过 scp 单机上传至登录用户主目录 或按远程绝对路径下载。下载路径限英文、数字、点、斜线、下划线和短横线。 |
 | K8s.cmd | 通过 --split 读取已保存的设置，在 Windows Terminal 中为每个启用的节点打开窗格。 |
@@ -16,7 +16,7 @@ src/Connections.cs 负责连接设置、校验和保存。src/Lab.cs 包含 WinF
 ## 认证与地址迁移
 
 1. 打开助手，勾选所需节点并填写 IPv4、用户名、端口。首次预填实验地址，端口默认为 22。请核对虚拟机实际地址，避免与宿主机冲突。同一 IP 可通过不同端口访问多台转发主机。
-2. 保存时按 master、node1、node2 的顺序写入 `%LOCALAPPDATA%\K8sVmAssistant\nodes.txt`。每行格式为 IP|用户名|端口，停用行写为短横线，不保留该行原值。采用同目录临时文件替换，密码和密钥不会写入此文件。首次取消会退出；运行期间取消保留当前设置。
+2. 保存时按 master、node1、node2 的顺序写入 `%LOCALAPPDATA%\K8sVmAssistant\nodes.txt`。每行格式为 IP|用户名|端口，停用节点在行首添加 ! 保留设置，兼容旧版用短横线表示空行的格式。旧版本无法解析带 ! 的行。采用同目录临时文件替换，密码和密钥不会写入此文件。首次取消会退出；运行期间取消保留当前设置。
 3. SSH、SCP、交互终端和分屏均使用指定用户与 IP，传入 Port 和 IdentityFile。通过 -F none 忽略旧 SSH 别名，修改界面不会覆盖用户的 SSH 配置。examples/ssh_config 仅供独立命令行参考。VS Code 任务通过 --upload 读取已保存的 master。
 4. 在虚拟机控制台运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`，核对首次连接显示的对应指纹。主机密钥变更时先查明原因。
 5. 在助手中只勾选一台，点击「配置免密」。若本机没有专用密钥，可确认生成无口令的 Ed25519 密钥对，路径为用户目录下的 .ssh/k8s_lab 和 .ssh/k8s_lab.pub。请保护私钥。已有密钥不会被覆盖。公钥注释须为 k8s-lab。带口令私钥请先加载到 ssh-agent。
@@ -25,7 +25,7 @@ src/Connections.cs 负责连接设置、校验和保存。src/Lab.cs 包含 WinF
 ## 输出与故障定位
 
 - 使用 ssh 运行 bash -s，每次调用独立。脚本默认返回最后一条命令的状态，要求前一步成功才继续时使用 &&。命令文本也会显示在窗口中，请勿把密码或令牌写进命令。
-- 两条输出流按行刷新，相对顺序不保证。程序自身缓冲或没有换行时可能延迟显示。单栏超过约 18 万字符会在后续追加时清空。窗口内容不自动写入日志文件。
+- 两条输出流分别按最多 4096 字符读取，相对顺序不保证。相同颜色的输出每约 80 毫秒或达到 8192 字符时刷新，切换颜色或结束任务时立即刷新。单栏超过约 3.2 万字符时滚动淘汰旧内容。子进程退出通过 Exited 事件通知，不单独占用线程等待。窗口内容不自动写入日志文件。
 - 退出码 0 表示进程报告成功。255 常见于 SSH 连接或认证失败，请结合错误文本判断。连接超时为 6 秒，远端命令本身没有总时限。「断开任务」只终止本地连接，远程后台进程可能继续运行。
 - 端口不可达时先在控制台检查 `ip -4 addr` 和 `systemctl status sshd`。认证失败时核对用户、密钥、远端 .ssh 目录权限 700 与 authorized_keys 权限 600。
 - 默认实验用户为 root，适合隔离实验网。上传前核对目标路径，避免覆盖文件。不要将含凭据的配置加入版本控制。

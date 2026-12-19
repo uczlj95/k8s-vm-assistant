@@ -20,11 +20,17 @@ class Check {
             }catch(TargetInvocationException e){if(!(e.InnerException is ArgumentException))throw;}
         }
         string tmp=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".txt");
-        node.GetField("FileName").SetValue(null,tmp);
+        var store=t.Assembly.GetType("ConfigStore");store.GetField("FileName").SetValue(null,tmp);
         try{
-            node.GetMethod("Save").Invoke(null,new object[]{parsed});
-            node.GetMethod("Save").Invoke(null,new object[]{parsed});
+            store.GetMethod("Save").Invoke(null,new object[]{parsed,parsed});
+            store.GetMethod("Save").Invoke(null,new object[]{parsed,parsed});
             if(!System.Linq.Enumerable.SequenceEqual(rows,File.ReadAllLines(tmp)))return 1;
+            var saved=(Array)parsed.Clone();
+            saved.SetValue(first,1);
+            store.GetMethod("Save").Invoke(null,new object[]{parsed,saved});
+            object[] parameters={null};
+            var loaded=(Array)store.GetMethod("Load").Invoke(null,parameters);
+            if(loaded.GetValue(1)!=null||((Array)parameters[0]).GetValue(1)==null)return 1;
         }finally{if(File.Exists(tmp))File.Delete(tmp);}
         Console.WriteLine("Connection settings checks passed.");
         using (var form = (Form)Activator.CreateInstance(t, true)) {
