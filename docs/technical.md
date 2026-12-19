@@ -2,30 +2,25 @@
 
 ## 运行结构
 
-src/Lab.cs 包含 WinForms 主窗口、网络探测、子进程管理和 SSH 密码提示窗口。build.ps1 调用系统自带的 64 位 Framework C# 编译器，引用 Microsoft.VisualBasic 的输入框组件，无需安装 NuGet 包。程序直接调用 Windows OpenSSH，不依赖 Kubernetes API，集群初始化前也可使用。
+src/Connections.cs 负责连接设置、校验和保存。src/Lab.cs 包含 WinForms 主窗口、网络探测、子进程管理和 SSH 密码提示窗口。build.ps1 调用系统自带的 64 位 Framework C# 编译器，引用 Microsoft.VisualBasic 的输入框组件，无需安装 NuGet 包。程序直接调用 Windows OpenSSH，不依赖 Kubernetes API，集群初始化前也可使用。
 
 | 入口 | 行为 |
 | --- | --- |
-| Probe | 启动后每 8 秒探测三台主机的 TCP 22，单次等待约 2.2 秒。可达只表示端口响应。 |
+| Probe | 保存设置后每 8 秒探测三台主机的 指定 TCP 端口，单次等待约 2.2 秒。可达只表示端口响应。 |
 | Execute | 读取勾选项，多机确认后逐台启动异步任务。同一主机已有任务时拒绝重复启动。 |
 | Run / ReadLines | 通过标准输入传入 UTF-8 脚本，分别异步读取 stdout 和 stderr，等待两路结束与进程退出。 |
 | Setup | 读取本机公钥，调用 SSH 在远端用户目录创建 .ssh 并按行去重追加 authorized_keys。 |
-| Transfer | 通过 scp 单机上传至 /root/ 或按远程绝对路径下载。下载路径限英文、数字、点、斜线、下划线和短横线。 |
-| K8s.cmd | 检查宿主机是否占用 .100，再通过 wt 打开三个交互式 SSH 窗格。 |
+| Transfer | 通过 scp 单机上传至登录用户主目录 或按远程绝对路径下载。下载路径限英文、数字、点、斜线、下划线和短横线。 |
+| K8s.cmd | 通过 --split 读取已保存的设置，在 Windows Terminal 中为每个启用的节点打开窗格。 |
 
 ## 认证与地址迁移
 
-1. 用 VMware 控制台确认各机地址。实验环境的 Windows VMnet8 为 192.168.79.1/24，NAT 网关为 192.168.79.2。其他环境无需照搬网关。
-2. 将 examples/ssh_config 中对应段落合并到用户目录的 .ssh/config，保留原配置。具体主机段应放在通配默认值前。用 `ssh -G master` 核对 hostname、user 和 identityfile。
-3. 新电脑缺少专用密钥时在 PowerShell 运行下列命令，已有密钥请勿覆盖。助手读取固定文件名与公钥注释。
-
-```powershell
-ssh-keygen -t ed25519 -C k8s-lab -f "$HOME\.ssh\k8s_lab"
-```
-
-4. 在各虚拟机控制台运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`，将 SHA256 指纹与首次 SSH 提示逐一比对。遇到主机密钥变更应先查明原因。
-5. 图形安装借助 SSH_ASKPASS 调用同一 exe 的提示窗口。若系统客户端未弹窗，打开根目录 Setup-SSH.cmd 手动完成。使用带口令的私钥时须先将密钥加载到 ssh-agent。日常命令启用 BatchMode 与严格主机检查，不会自动接受未知指纹。
-6. 执行 `ssh -o BatchMode=yes node1 hostname` 检验登录。若更换网段，同步修改 SSH 配置、Lab.cs 中的探测地址和标签、K8s.cmd 中的地址及冲突检查，再重新构建。修改别名时也要检查 Setup-SSH.cmd 与 VS Code 任务。
+1. 打开助手，勾选所需节点并填写 IPv4、用户名、端口。首次预填实验地址，端口默认为 22。请核对虚拟机实际地址，避免与宿主机冲突。同一 IP 可通过不同端口访问多台转发主机。
+2. 保存时按 master、node1、node2 的顺序写入 `%LOCALAPPDATA%\K8sVmAssistant\nodes.txt`。每行格式为 IP|用户名|端口，停用行写为短横线，不保留该行原值。采用同目录临时文件替换，密码和密钥不会写入此文件。首次取消会退出；运行期间取消保留当前设置。
+3. SSH、SCP、交互终端和分屏均使用指定用户与 IP，传入 Port 和 IdentityFile。通过 -F none 忽略旧 SSH 别名，修改界面不会覆盖用户的 SSH 配置。examples/ssh_config 仅供独立命令行参考。VS Code 任务通过 --upload 读取已保存的 master。
+4. 在虚拟机控制台运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`，核对首次连接显示的对应指纹。主机密钥变更时先查明原因。
+5. 在助手中只勾选一台，点击「配置免密」。若本机没有专用密钥，可确认生成无口令的 Ed25519 密钥对，路径为用户目录下的 .ssh/k8s_lab 和 .ssh/k8s_lab.pub。请保护私钥。已有密钥不会被覆盖。公钥注释须为 k8s-lab。带口令私钥请先加载到 ssh-agent。
+6. 安装公钥时由 SSH_ASKPASS 调用同一程序的提示窗口。Setup-SSH.cmd 也会进入助手。日常命令启用 BatchMode 和严格主机检查。点击「验证登录」检查 whoami、hostname 和网卡地址。改地址前需等当前任务结束，保存后会清空旧输出并重新检测。已单独打开的终端仍保持原连接。
 
 ## 输出与故障定位
 
@@ -33,8 +28,8 @@ ssh-keygen -t ed25519 -C k8s-lab -f "$HOME\.ssh\k8s_lab"
 - 两条输出流按行刷新，相对顺序不保证。程序自身缓冲或没有换行时可能延迟显示。单栏超过约 18 万字符会在后续追加时清空。窗口内容不自动写入日志文件。
 - 退出码 0 表示进程报告成功。255 常见于 SSH 连接或认证失败，请结合错误文本判断。连接超时为 6 秒，远端命令本身没有总时限。「断开任务」只终止本地连接，远程后台进程可能继续运行。
 - 端口不可达时先在控制台检查 `ip -4 addr` 和 `systemctl status sshd`。认证失败时核对用户、密钥、远端 .ssh 目录权限 700 与 authorized_keys 权限 600。
-- 当前实验使用 root，适合隔离实验网。上传前核对目标路径，避免覆盖文件。不要将含凭据的配置加入版本控制。
+- 默认实验用户为 root，适合隔离实验网。上传前核对目标路径，避免覆盖文件。不要将含凭据的配置加入版本控制。
 
 ## 测试边界
 
-tests/Check.cs 在隐藏窗体中通过反射调用实际 Run 方法，启动三个本地 cmd 子进程，检查各栏独立输出与退出码 0、1、2。最长等待 15 秒。测试不连接虚拟机，不验证密码弹窗、真实 SSH、SCP 或分屏。修改方法签名、字段或状态文字时需同步维护断言。GitHub Actions 在推送、拉取请求或手动触发时运行相同测试。
+tests/Check.cs 先检查配置读写、节点停用、重复地址、端口和用户名校验，再在隐藏窗体中通过反射调用实际 Run 方法，启动三个本地 cmd 子进程，检查各栏独立输出与退出码 0、1、2。最长等待 15 秒。测试不连接虚拟机，不验证密码弹窗、真实 SSH、SCP 或分屏。修改方法签名、字段或状态文字时需同步维护断言。GitHub Actions 在推送、拉取请求或手动触发时运行相同测试。

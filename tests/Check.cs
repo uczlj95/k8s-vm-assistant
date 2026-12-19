@@ -6,6 +6,27 @@ using System.Reflection;
 class Check {
     [STAThread] static int Main() {
         var t = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Lab.exe")).GetType("Lab");
+        var node=t.Assembly.GetType("Node");
+        var decode=node.GetMethod("Decode");
+        var rows=new[]{"10.20.30.40|student|2222","-","10.20.30.40|root|22"};
+        var parsed=(Array)decode.Invoke(null,new object[]{rows});
+        var first=parsed.GetValue(0);
+        if(parsed.GetValue(1)!=null || (string)node.GetProperty("Target").GetValue(first,null)!="student@10.20.30.40"
+            || !node.GetProperty("Options").GetValue(first,null).ToString().Contains("Port=2222 "))return 1;
+        foreach(string bad in new[]{"-","10.20.30.40|a|22","10.20.30.500|a|22","10.0.0.1|a|65536","10.0.0.2|-x|22"}){
+            try{
+                decode.Invoke(null,new object[]{new[]{bad,"-",bad=="-"?"-":rows[2]}});
+                return 1;
+            }catch(TargetInvocationException e){if(!(e.InnerException is ArgumentException))throw;}
+        }
+        string tmp=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".txt");
+        node.GetField("FileName").SetValue(null,tmp);
+        try{
+            node.GetMethod("Save").Invoke(null,new object[]{parsed});
+            node.GetMethod("Save").Invoke(null,new object[]{parsed});
+            if(!System.Linq.Enumerable.SequenceEqual(rows,File.ReadAllLines(tmp)))return 1;
+        }finally{if(File.Exists(tmp))File.Delete(tmp);}
+        Console.WriteLine("Connection settings checks passed.");
         using (var form = (Form)Activator.CreateInstance(t, true)) {
             var flags = BindingFlags.NonPublic | BindingFlags.Instance;
             var logs = (RichTextBox[])t.GetField("log", flags).GetValue(form);
