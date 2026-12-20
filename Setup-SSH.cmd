@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0bin\Lab.exe"
+start "" "%~dp0bin\Lab.exe" --manage

@@ -48,12 +48,7 @@ class Lab:Form {
     RefreshNodes();
  }
  string Terminal(int i){return "ssh -tt "+nodes[i].Options+nodes[i].Target;}
- void Split(){
-    var active=Enumerable.Range(0,3).Where(i=>nodes[i]!=null);
-    Process.Start("wt.exe","-w new "+string.Join(" ; ",active.Select((i,j)=>
-        (j==0?"new-tab ":j==1?"split-pane -H ":"split-pane -V ")+"--title "+hosts[i]+" "+Terminal(i))));
- }
-
+ void Split(){SplitTerminal.Open(nodes);}
  CheckBox[] pick=new CheckBox[3];
  RichTextBox[] log=new RichTextBox[3];
  Label[] state=new Label[3];
@@ -202,12 +197,12 @@ class Lab:Form {
  Add("系统信息",()=>Execute("hostname; uptime; free -h; df -h /; top -bn1 | head -5"));
  Add("上传文件",()=>Transfer(true));Add("下载文件",()=>Transfer(false));
  Add("交互终端",()=>{foreach(int i in Targets(false,false))Process.Start("wt.exe",Terminal(i));});
- Add("多机分屏",Split);
+ Add("返回常驻分屏",Split);
  Add("断开任务",()=>{foreach(int i in Targets(false,false))if(jobs[i]!=null)jobs[i].Kill();});
  Add("清屏",()=>{foreach(int i in Targets(false,false)){buffers[i].Flush();log[i].Clear();}});
  cmd.Multiline=true;cmd.Dock=DockStyle.Fill;cmd.Text="cat /etc/redhat-release";cmd.ScrollBars=ScrollBars.Vertical;
  cmd.KeyDown+=(s,e)=>{if(e.Control&&e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;((Button)bar.Controls[0]).PerformClick();}};
- var guide=new Label{Dock=DockStyle.Fill,ForeColor=blue,Text="勾选已登录的机器，按 Ctrl+Enter 运行。vi / vim 自动打开独立终端；连续操作请点「交互终端」。"};
+ var guide=new Label{Dock=DockStyle.Fill,ForeColor=blue,Text="勾选已登录的机器，按 Ctrl+Enter 运行。vi / vim 自动打开独立终端；连续操作请点「返回常驻分屏」。"};
  grid.Controls.Add(guide,0,1);grid.SetColumnSpan(guide,3);
  grid.Controls.Add(cmd,0,2);grid.SetColumnSpan(cmd,3);
  for(int i=0;i<3;i++){
@@ -236,11 +231,23 @@ class Lab:Form {
  var ok=new Button{Top=85,Left=330,Text="确定",DialogResult=DialogResult.OK};
  f.Controls.AddRange(new Control[]{new Label{Text=prompt.Contains("password")?"请输入虚拟机账户密码（仅本次使用）":prompt,Left=15,Top=10,Width=430,Height=35},pass,ok});f.AcceptButton=ok;
  if(f.ShowDialog()==DialogResult.OK)Console.WriteLine(pass.Text);else Environment.ExitCode=1;}return;}
- if(args.Length>0){
+ if(args.Length==0||args[0]=="--split"){
+    try{
+        if(File.Exists(ConfigStore.FileName)){
+            SplitTerminal.Open(ConfigStore.Active());
+            return;
+        }
+        using(var setup=new Connections(null,null)){
+            if(setup.ShowDialog()==DialogResult.OK)SplitTerminal.Open(setup.Result);
+        }
+        return;
+    }catch(Exception ex){MessageBox.Show("无法打开常驻分屏，将进入管理界面。\n"+ex.Message);}
+ }
+ if(args.Length>0&&args[0]=="--upload"){
     try{
         if(!File.Exists(ConfigStore.FileName)){MessageBox.Show("请先保存连接设置，再重新启动此操作。");Application.Run(new Lab());return;}
         var lab=new Lab();lab.nodes=ConfigStore.Active();
-        if(args[0]=="--split"){lab.Split();return;}
+
         if(args[0]=="--upload"&&args.Length==2){
             var n=lab.nodes[0];
             if(n==null||!File.Exists(args[1]))throw new Exception("请启用 master 并选择有效文件");

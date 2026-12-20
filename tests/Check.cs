@@ -14,6 +14,14 @@ class Check {
         var decode=node.GetMethod("Decode");
         var rows=new[]{"10.20.30.40|student|2222","-","10.20.30.40|root|22"};
         var parsed=(Array)decode.Invoke(null,new object[]{rows});
+        var split=t.Assembly.GetType("SplitTerminal").GetMethod("Arguments");
+        var launch=(string)split.Invoke(null,new object[]{parsed});
+        if(!launch.Contains("split-pane -H")||launch.Contains("split-pane -V")||
+           launch.Contains("node1-")||!launch.Contains("node2-")||!launch.Contains("ssh.exe -tt")||
+           !launch.Contains("Port=2222")||launch.Contains("bash -s"))return 1;
+        var all=(Array)decode.Invoke(null,new object[]{new[]{rows[0],"10.20.30.41|root|22",rows[2]}});
+        if(!((string)split.Invoke(null,new object[]{all})).Contains("split-pane -V"))return 1;
+        Console.WriteLine("Persistent split routing passed.");
         var first=parsed.GetValue(0);
         var interactive=(string)editor.GetMethod("Arguments").Invoke(null,new object[]{first,"vim \"a b\""});
         if(!interactive.StartsWith("-tt ")||!interactive.Contains("student@10.20.30.40")||
