@@ -6,11 +6,19 @@ using System.Reflection;
 class Check {
     [STAThread] static int Main() {
         var t = Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Lab.exe")).GetType("Lab");
+        var editor=t.Assembly.GetType("InteractiveCommand");
+        Func<string,bool> isEditor=line=>(bool)editor.GetMethod("IsEditor").Invoke(null,new object[]{line});
+        foreach(string line in new[]{"vi"," vim /etc/hosts","sudo vim /tmp/test","/usr/bin/vim a","nvim test"})if(!isEditor(line))return 1;
+        foreach(string line in new[]{"cat vim","vimtutor","echo vi","visible"})if(isEditor(line))return 1;
         var node=t.Assembly.GetType("Node");
         var decode=node.GetMethod("Decode");
         var rows=new[]{"10.20.30.40|student|2222","-","10.20.30.40|root|22"};
         var parsed=(Array)decode.Invoke(null,new object[]{rows});
         var first=parsed.GetValue(0);
+        var interactive=(string)editor.GetMethod("Arguments").Invoke(null,new object[]{first,"vim \"a b\""});
+        if(!interactive.StartsWith("-tt ")||!interactive.Contains("student@10.20.30.40")||
+            !interactive.Contains("vim \\\"a b\\\"\nexec bash -il"))return 1;
+        Console.WriteLine("Interactive editor routing passed.");
         if(parsed.GetValue(1)!=null || (string)node.GetProperty("Target").GetValue(first,null)!="student@10.20.30.40"
             || !node.GetProperty("Options").GetValue(first,null).ToString().Contains("Port=2222 "))return 1;
         foreach(string bad in new[]{"-","10.20.30.40|a|22","10.20.30.500|a|22","10.0.0.1|a|65536","10.0.0.2|-x|22"}){

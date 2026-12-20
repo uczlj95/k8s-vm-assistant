@@ -47,7 +47,7 @@ class Lab:Form {
     }
     RefreshNodes();
  }
- string Terminal(int i){return "ssh "+nodes[i].Options+nodes[i].Target;}
+ string Terminal(int i){return "ssh -tt "+nodes[i].Options+nodes[i].Target;}
  void Split(){
     var active=Enumerable.Range(0,3).Where(i=>nodes[i]!=null);
     Process.Start("wt.exe","-w new "+string.Join(" ; ",active.Select((i,j)=>
@@ -144,9 +144,23 @@ class Lab:Form {
  }
  return ids;
  }
+ void OpenEditor(int i,string text){
+    var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"OpenSSH","ssh.exe"),
+        InteractiveCommand.Arguments(nodes[i],text)){UseShellExecute=true,WindowStyle=ProcessWindowStyle.Normal};
+    using(var terminal=Process.Start(info)){}
+    Print(i,"已请求打开独立终端："+text+"\n按 i 编辑，Esc 后输入 :wq 保存退出，:q! 放弃修改。回到命令行后输入 exit 断开。",Color.LightSkyBlue);
+    state[i].Text="请在新终端操作 · 退出编辑器后保留命令行";
+    state[i].ForeColor=blue;
+ }
  void Execute(string text){
  if(string.IsNullOrWhiteSpace(text))return;
  var ids=Targets();if(ids.Length==0)return;
+ if(InteractiveCommand.IsEditor(text)){
+    if(ids.Length!=1){MessageBox.Show(this,"编辑文件时，请只勾选一台虚拟机。");return;}
+    if(text.Trim().IndexOfAny(new[]{'\r','\n'})>=0){MessageBox.Show(this,"请单独运行编辑器命令，或打开交互终端逐行执行。");return;}
+    OpenEditor(ids[0],text);
+    return;
+ }
  if(ids.Length>1&&MessageBox.Show(string.Join(", ",ids.Select(i=>nodes[i].Address))+"\n"+text,"批量执行？",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
  foreach(int i in ids)Run(i,"ssh",opts+nodes[i].Options+"-o BatchMode=yes -o StrictHostKeyChecking=yes "+nodes[i].Target+" bash -s",text.Replace("\r",""),text);
  }
@@ -193,7 +207,7 @@ class Lab:Form {
  Add("清屏",()=>{foreach(int i in Targets(false,false)){buffers[i].Flush();log[i].Clear();}});
  cmd.Multiline=true;cmd.Dock=DockStyle.Fill;cmd.Text="cat /etc/redhat-release";cmd.ScrollBars=ScrollBars.Vertical;
  cmd.KeyDown+=(s,e)=>{if(e.Control&&e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;((Button)bar.Controls[0]).PerformClick();}};
- var guide=new Label{Dock=DockStyle.Fill,ForeColor=blue,Text="① 在下方登录虚拟机      ② 勾选目标机器      ③ 在此输入 Linux 命令，按 Ctrl+Enter 运行（示例：查看系统版本）"};
+ var guide=new Label{Dock=DockStyle.Fill,ForeColor=blue,Text="勾选已登录的机器，按 Ctrl+Enter 运行。vi / vim 自动打开独立终端；连续操作请点「交互终端」。"};
  grid.Controls.Add(guide,0,1);grid.SetColumnSpan(guide,3);
  grid.Controls.Add(cmd,0,2);grid.SetColumnSpan(cmd,3);
  for(int i=0;i<3;i++){
