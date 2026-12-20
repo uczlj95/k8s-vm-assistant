@@ -6,7 +6,7 @@ src/Connections.cs 管理设置窗口，Node.cs 校验节点，ConfigStore.cs �
 
 | 入口 | 行为 |
 | --- | --- |
-| Probe | 保存设置或点击「刷新状态」时探测已启用节点的指定 TCP 端口，不做后台轮询，单次等待约 2.2 秒。可达只表示端口响应。 |
+| Probe | 保存设置或点击「检查登录」时，用 SSH 执行 true 验证登录权限，不做后台轮询。 |
 | Execute | 读取勾选项，多机确认后逐台启动异步任务。同一主机已有任务时拒绝重复启动。 |
 | RemoteService.Execute / Drain | 通过标准输入传入 UTF-8 脚本，分别异步读取 stdout 和 stderr，等待两路结束与进程退出。 |
 | Setup | 读取本机公钥，调用 SSH 在远端用户目录创建 .ssh 并按行去重追加 authorized_keys。 |
@@ -19,8 +19,8 @@ src/Connections.cs 管理设置窗口，Node.cs 校验节点，ConfigStore.cs �
 2. 保存时按 master、node1、node2 的顺序写入 `%LOCALAPPDATA%\K8sVmAssistant\nodes.txt`。每行格式为 IP|用户名|端口，停用节点在行首添加 ! 保留设置，兼容旧版用短横线表示空行的格式。旧版本无法解析带 ! 的行。采用同目录临时文件替换，密码和密钥不会写入此文件。首次取消会退出；运行期间取消保留当前设置。
 3. SSH、SCP、交互终端和分屏均使用指定用户与 IP，传入 Port 和 IdentityFile。通过 -F none 忽略旧 SSH 别名，修改界面不会覆盖用户的 SSH 配置。examples/ssh_config 仅供独立命令行参考。VS Code 任务通过 --upload 读取已保存的 master。
 4. 在虚拟机控制台运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`，核对首次连接显示的对应指纹。主机密钥变更时先查明原因。
-5. 在助手中只勾选一台，点击「配置免密」。若本机没有专用密钥，可确认生成无口令的 Ed25519 密钥对，路径为用户目录下的 .ssh/k8s_lab 和 .ssh/k8s_lab.pub。请保护私钥。已有密钥不会被覆盖。公钥注释须为 k8s-lab。带口令私钥请先加载到 ssh-agent。
-6. 安装公钥时由 SSH_ASKPASS 调用同一程序的提示窗口。Setup-SSH.cmd 也会进入助手。日常命令启用 BatchMode 和严格主机检查。点击「验证登录」检查 whoami、hostname 和网卡地址。改地址前需等当前任务结束，保存后会清空旧输出并重新检测。已单独打开的终端仍保持原连接。
+5. 在助手中只勾选一台，点击「首次登录」。若本机没有专用密钥，可确认生成无口令的 Ed25519 密钥对，路径为用户目录下的 .ssh/k8s_lab 和 .ssh/k8s_lab.pub。请保护私钥。已有密钥不会被覆盖。公钥注释须为 k8s-lab。带口令私钥请先加载到 ssh-agent。
+6. 安装公钥时由 SSH_ASKPASS 调用同一程序的提示窗口。Setup-SSH.cmd 也会进入助手。日常命令启用 BatchMode 和严格主机检查。点击「查看用户和 IP」检查 whoami、hostname 和网卡地址。改地址前需等当前任务结束，保存后会清空旧输出并重新检测。已单独打开的终端仍保持原连接。
 
 ## 输出与故障定位
 

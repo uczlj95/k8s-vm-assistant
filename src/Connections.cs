@@ -16,8 +16,8 @@ class Connections:Form {
         StartPosition=FormStartPosition.CenterScreen;
         MaximizeBox=MinimizeBox=false;
         BackColor=Color.White;
-        Controls.Add(new Label{Text="配置虚拟机",Font=new Font(Font.FontFamily,16,FontStyle.Bold),Left=25,Top=20,AutoSize=true});
-        Controls.Add(new Label{Text="仅连接已启用的节点。保存后开始检测端口，不保存密码。",Left=26,Top=65,AutoSize=true,ForeColor=Color.SlateGray});
+        Controls.Add(new Label{Text="选择要管理的虚拟机",Font=new Font(Font.FontFamily,16,FontStyle.Bold),Left=25,Top=20,AutoSize=true});
+        Controls.Add(new Label{Text="勾选机器并确认地址。下一步会检查登录权限，首次使用请点击「首次登录」。",Left=26,Top=65,AutoSize=true,ForeColor=Color.SlateGray});
         int[] left={28,175,390,545};
         string[] headings={"启用节点","IPv4 地址","SSH 用户名","端口"};
         for(int j=0;j<4;j++)Controls.Add(new Label{Text=headings[j],Left=left[j],Top=108,AutoSize=true});
@@ -36,7 +36,7 @@ class Connections:Form {
             enabled[i].CheckedChanged+=(s,e)=>{for(int j=0;j<3;j++)fields[row,j].Enabled=enabled[row].Checked;};
         }
         var cancel=new Button{Text="取消",Left=372,Top=298,Width=100,Height=40,DialogResult=DialogResult.Cancel};
-        var save=new Button{Text="保存并连接",Left=485,Top=298,Width=145,Height=40,BackColor=Color.FromArgb(32,92,186),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+        var save=new Button{Text="保存并检查登录",Left=485,Top=298,Width=145,Height=40,BackColor=Color.FromArgb(32,92,186),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
         Controls.AddRange(new Control[]{cancel,save});AcceptButton=save;CancelButton=cancel;
         save.Click+=(s,e)=>{
             try{

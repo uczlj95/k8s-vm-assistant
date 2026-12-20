@@ -33,7 +33,7 @@ class Lab:Form {
             bool selected=false;
             for(int i=0;i<3;i++){
                 var n=nodes[i];
-                pick[i].Enabled=n!=null;
+                pick[i].Enabled=n!=null; if(n==null)Status(i,"已停用","",Color.Gray);
                 pick[i].Checked=n!=null&&!selected;
                 selected|=n!=null;
                 pick[i].Text=hosts[i]+(n==null?"   已停用":"   "+n.Ip+":"+n.Port);
@@ -41,7 +41,7 @@ class Lab:Form {
                 state[i].Text=n==null?"已停用":"等待执行";
                 state[i].ForeColor=Color.SlateGray;
                 buffers[i].Flush();log[i].Clear();
-                if(n!=null)Print(i,n.Address+"\n每次执行均启动新的 Bash 会话。",Color.LightSteelBlue);
+                if(n!=null)Print(i,n.Address+"\n运行结果会显示在这里。",Color.LightSteelBlue);
             }
         }
     }
@@ -70,22 +70,57 @@ class Lab:Form {
  void Print(int i,string line,Color color){
     if(!IsDisposed)buffers[i].Append(log[i],line+"\n",color);
  }
+ readonly Button[] login=new Button[3];
+ readonly Label[] access=new Label[3];
+ readonly bool[] ready=new bool[3], needsLogin=new bool[3];
+ void Status(int i,string text,string action,Color color,bool auth=false){
+    ready[i]=auth;
+    needsLogin[i]=action=="首次登录";
+    access[i].Text=text;
+    access[i].ForeColor=color;
+    login[i].Text=action;
+    login[i].Enabled=action.Length>0;
+    login[i].BackColor=needsLogin[i]?blue:Color.SlateGray;
+ }
+ void LoginOrCheck(int i){
+    if(probing[i]||jobs[i]!=null)return;
+    if(!needsLogin[i]){Probe(i);return;}
+    try{
+        if(MessageBox.Show(this,"登录 "+nodes[i].Address+"\n\n核对主机指纹后，按提示输入这台虚拟机的密码。助手会将本机公钥添加到该账户，方便以后直接运行命令。密码不会保存。","允许这台电脑登录 "+hosts[i]+"？",MessageBoxButtons.OKCancel)==DialogResult.OK)
+            Setup(i);
+    }catch(Exception ex){MessageBox.Show(this,ex.Message,"登录准备失败");}
+ }
  async void Probe(int i){
- var n=nodes[i];
- if(probing[i])return;
- probing[i]=true;
- bool ok=await RemoteService.Probe(n);
- probing[i]=false;
- if(!IsDisposed&&nodes[i]!=n&&nodes[i]!=null)Probe(i);
- if(IsDisposed||Disposing)return;
- if(nodes[i]!=n)return; pick[i].Text=hosts[i]+"  "+n.Ip+":"+n.Port+(ok?"   ● 端口可达":"   ○ 端口未通");
- pick[i].ForeColor=ok?Color.Teal:Color.Firebrick;
+    if(probing[i]||jobs[i]!=null)return;
+    var n=nodes[i];
+    probing[i]=true;
+    Status(i,"正在验证登录…","",blue);
+    try{
+        string error="";
+        using(var p=new Process()){
+            await RemoteService.Execute(p,"ssh",opts+n.Options+"-o BatchMode=yes -o StrictHostKeyChecking=yes "+n.Target+" true",null,null,
+                value=>{},value=>{if(error.Length<4096)error+=value;});
+            if(IsDisposed||nodes[i]!=n)return;
+            if(p.ExitCode==0)Status(i,"已验证 · 可以运行命令","重新检查",Color.Teal,true);
+            else if(error.Contains("Permission denied")||error.Contains("is known for"))
+                Status(i,"未登录 · 请先授权","首次登录",Color.DarkGoldenrod);
+            else{
+                Status(i,error.Contains("HOST IDENTIFICATION")?"主机指纹变更，请核实":"连接失败，请检查地址和网络","重试",Color.Firebrick);
+                Print(i,error,Color.LightSalmon);buffers[i].Flush();
+            }
+        }
+    }catch(Exception ex){
+        if(!IsDisposed&&nodes[i]==n){Status(i,"检查失败，请查看下方提示","重试",Color.Firebrick);Print(i,ex.Message,Color.Salmon);}
+    }finally{
+        probing[i]=false;
+        if(!IsDisposed&&nodes[i]!=null&&nodes[i]!=n)Probe(i);
+    }
  }
  string opts="-o ConnectTimeout=6 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 ";
  async void Run(int i,string app,string args,string input,string title,bool ask=false){
  if(jobs[i]!=null){Print(i,"已有任务，未启动 "+title,Color.Gold);return;}
  var p=new Process();jobs[i]=p;
- state[i].Text="执行中…";state[i].ForeColor=blue;
+ if(ask)Status(i,"请在弹窗中完成登录","",blue);state[i].Text=ask?"正在设置登录…":"执行中…";state[i].ForeColor=blue;
  Print(i,DateTime.Now.ToString("HH:mm:ss")+"  $ "+title,Color.LightSkyBlue);
  var sw=Stopwatch.StartNew();
  try{
@@ -97,22 +132,25 @@ class Lab:Form {
  state[i].Text=(good?"成功":"失败")+"   退出码 "+p.ExitCode+"   "+sw.Elapsed.TotalSeconds.ToString("0.0")+" 秒";
  state[i].ForeColor=good?Color.Teal:Color.Firebrick;
  Print(i,state[i].Text,good?Color.Aquamarine:Color.LightSalmon);
- if(!good && p.ExitCode==255)Print(i,"请检查网络、主机指纹或免密登录。",Color.Gold);
+ if(!good && p.ExitCode==255)Print(i,ask?"登录未完成，请检查密码和上方提示。":"SSH 连接异常，请点击重新检查。",Color.Gold);
  }catch(Exception ex){Print(i,ex.Message,Color.Salmon);state[i].Text="执行异常";try{p.Kill();}catch{}}
- finally{buffers[i].Flush();jobs[i]=null;p.Dispose();}
+ finally{buffers[i].Flush();jobs[i]=null;p.Dispose();if(ask&&!IsDisposed)Probe(i);}
  }
- int[] Targets(bool one=false){
+ int[] Targets(bool one=false,bool check=true){
  var ids=Enumerable.Range(0,3).Where(i=>nodes[i]!=null&&pick[i].Checked).ToArray();
- if(ids.Length==0||(one&&ids.Length!=1))throw new Exception(one?"请只勾选一台机器":"请勾选目标机器");return ids;
+ if(ids.Length==0||(one&&ids.Length!=1))throw new Exception(one?"请只勾选一台机器":"请勾选目标机器"); foreach(int i in ids)if(check&&!ready[i]){
+    MessageBox.Show(this,hosts[i]+"："+access[i].Text+"。\n请先完成登录检查，或取消勾选这台机器。本次未执行命令。","检查所选机器");
+    return new int[0];
+ }
+ return ids;
  }
  void Execute(string text){
  if(string.IsNullOrWhiteSpace(text))return;
- var ids=Targets();
+ var ids=Targets();if(ids.Length==0)return;
  if(ids.Length>1&&MessageBox.Show(string.Join(", ",ids.Select(i=>nodes[i].Address))+"\n"+text,"批量执行？",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
  foreach(int i in ids)Run(i,"ssh",opts+nodes[i].Options+"-o BatchMode=yes -o StrictHostKeyChecking=yes "+nodes[i].Target+" bash -s",text.Replace("\r",""),text);
  }
- void Setup(){
- int i=Targets(true)[0];
+ void Setup(int i){
  string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".ssh","k8s_lab");
  if(!File.Exists(file)&&!File.Exists(file+".pub")){
     if(MessageBox.Show("未找到实验密钥。创建本机专用的无口令 Ed25519 密钥？","配置免密",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
@@ -128,7 +166,7 @@ class Lab:Form {
  Run(i,"ssh",opts+nodes[i].Options+"-o StrictHostKeyChecking=ask -o NumberOfPasswordPrompts=1 "+nodes[i].Target+" bash -s",script,"安装实验公钥",true);
  }
  void Transfer(bool upload){
- int i=Targets(true)[0];
+ var selected=Targets(true);if(selected.Length==0)return;int i=selected[0];
  FileDialog d=upload?(FileDialog)new OpenFileDialog():new SaveFileDialog();
  string path=upload?"./":Microsoft.VisualBasic.Interaction.InputBox("远程文件绝对路径","下载文件","/");
  if(!upload&&!System.Text.RegularExpressions.Regex.IsMatch(path,@"^/[a-zA-Z0-9_./-]+[^/]$"))return;
@@ -140,26 +178,34 @@ class Lab:Form {
  }
  Lab(){
  Text="K8s Lab   /   虚拟机助手";Font=new Font("Microsoft YaHei UI",10);Size=new Size(1190,730);MinimumSize=new Size(850,580);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.AliceBlue;
- var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=5,Padding=new Padding(10)};
+ var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=7,Padding=new Padding(10)};
  Controls.Add(grid);
  for(int i=0;i<3;i++)grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,33.33f));
- foreach(int h in new[]{88,78,42,32,0})grid.RowStyles.Add(new RowStyle(h==0?SizeType.Percent:SizeType.Absolute,h==0?100:h));
+ foreach(int h in new[]{86,32,66,34,42,30,0})grid.RowStyles.Add(new RowStyle(h==0?SizeType.Percent:SizeType.Absolute,h==0?100:h));
  bar.Dock=DockStyle.Fill;bar.AutoScroll=true;grid.Controls.Add(bar,0,0);grid.SetColumnSpan(bar,3);
- Add("执行 Ctrl+Enter",()=>Execute(cmd.Text));Add("连接设置",Configure);Add("刷新状态",RefreshNodes);Add("配置目录",()=>Process.Start("explorer.exe",Path.GetDirectoryName(ConfigStore.FileName)));Add("全选 / 取消",()=>{bool v=!pick.All(c=>!c.Enabled||c.Checked);foreach(var c in pick)c.Checked=c.Enabled&&v;});
- Add("配置免密",Setup);Add("验证登录",()=>Execute("whoami; hostname; ip -4 -o addr show scope global"));
+ Add("运行命令  Ctrl+Enter",()=>Execute(cmd.Text));Add("连接设置",Configure);Add("检查登录",RefreshNodes);Add("配置目录",()=>Process.Start("explorer.exe",Path.GetDirectoryName(ConfigStore.FileName)));Add("全选 / 取消",()=>{bool v=!pick.All(c=>!c.Enabled||c.Checked);foreach(var c in pick)c.Checked=c.Enabled&&v;});
+ Add("查看用户和 IP",()=>Execute("whoami; hostname; ip -4 -o addr show scope global"));
  Add("系统信息",()=>Execute("hostname; uptime; free -h; df -h /; top -bn1 | head -5"));
- Add("上传",()=>Transfer(true));Add("下载",()=>Transfer(false));
- Add("交互终端",()=>{foreach(int i in Targets())Process.Start("wt.exe",Terminal(i));});
+ Add("上传文件",()=>Transfer(true));Add("下载文件",()=>Transfer(false));
+ Add("交互终端",()=>{foreach(int i in Targets(false,false))Process.Start("wt.exe",Terminal(i));});
  Add("多机分屏",Split);
- Add("断开任务",()=>{foreach(int i in Targets())if(jobs[i]!=null)jobs[i].Kill();});
- Add("清屏",()=>{foreach(int i in Targets()){buffers[i].Flush();log[i].Clear();}});
- cmd.Multiline=true;cmd.Dock=DockStyle.Fill;cmd.Text="hostname && ip -4 -o addr show scope global";cmd.ScrollBars=ScrollBars.Vertical;
+ Add("断开任务",()=>{foreach(int i in Targets(false,false))if(jobs[i]!=null)jobs[i].Kill();});
+ Add("清屏",()=>{foreach(int i in Targets(false,false)){buffers[i].Flush();log[i].Clear();}});
+ cmd.Multiline=true;cmd.Dock=DockStyle.Fill;cmd.Text="cat /etc/redhat-release";cmd.ScrollBars=ScrollBars.Vertical;
  cmd.KeyDown+=(s,e)=>{if(e.Control&&e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;((Button)bar.Controls[0]).PerformClick();}};
- grid.Controls.Add(cmd,0,1);grid.SetColumnSpan(cmd,3);
+ var guide=new Label{Dock=DockStyle.Fill,ForeColor=blue,Text="① 在下方登录虚拟机      ② 勾选目标机器      ③ 在此输入 Linux 命令，按 Ctrl+Enter 运行（示例：查看系统版本）"};
+ grid.Controls.Add(guide,0,1);grid.SetColumnSpan(guide,3);
+ grid.Controls.Add(cmd,0,2);grid.SetColumnSpan(cmd,3);
  for(int i=0;i<3;i++){
- pick[i]=new CheckBox{Dock=DockStyle.Fill,Text=hosts[i],Checked=i==0};grid.Controls.Add(pick[i],i,2);
- state[i]=new Label{Text="等待执行",Dock=DockStyle.Fill};grid.Controls.Add(state[i],i,3);
- log[i]=new RichTextBox{Dock=DockStyle.Fill,BackColor=Color.FromArgb(19,30,47),ForeColor=Color.White,ReadOnly=true,Font=new Font("Consolas",11),DetectUrls=false,BorderStyle=BorderStyle.None};grid.Controls.Add(log[i],i,4);
+ pick[i]=new CheckBox{Dock=DockStyle.Fill,Text=hosts[i],Checked=i==0};grid.Controls.Add(pick[i],i,3);
+ int index=i;
+ var row=new Panel{Dock=DockStyle.Fill};
+ login[i]=new Button{Dock=DockStyle.Right,Width=98,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
+ login[i].Click+=(s,e)=>LoginOrCheck(index);
+ access[i]=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
+ row.Controls.Add(access[i]);row.Controls.Add(login[i]);grid.Controls.Add(row,i,4);
+ state[i]=new Label{Text="等待执行",Dock=DockStyle.Fill};grid.Controls.Add(state[i],i,5);
+ log[i]=new RichTextBox{Dock=DockStyle.Fill,BackColor=Color.FromArgb(19,30,47),ForeColor=Color.White,ReadOnly=true,Font=new Font("Consolas",11),DetectUrls=false,BorderStyle=BorderStyle.None};grid.Controls.Add(log[i],i,6);
 
  }
  Shown+=(s,e)=>Configure();
@@ -174,7 +220,7 @@ class Lab:Form {
  using(var f=new Form{Text=host+"  登录",Width=480,Height=180,StartPosition=FormStartPosition.CenterScreen}){
  var pass=new TextBox{Top=48,Left=15,Width=425,UseSystemPasswordChar=true};
  var ok=new Button{Top=85,Left=330,Text="确定",DialogResult=DialogResult.OK};
- f.Controls.AddRange(new Control[]{new Label{Text=prompt,Left=15,Top=10,Width=430,Height=35},pass,ok});f.AcceptButton=ok;
+ f.Controls.AddRange(new Control[]{new Label{Text=prompt.Contains("password")?"请输入虚拟机账户密码（仅本次使用）":prompt,Left=15,Top=10,Width=430,Height=35},pass,ok});f.AcceptButton=ok;
  if(f.ShowDialog()==DialogResult.OK)Console.WriteLine(pass.Text);else Environment.ExitCode=1;}return;}
  if(args.Length>0){
     try{
