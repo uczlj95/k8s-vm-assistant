@@ -5,7 +5,7 @@ b{font:600 20px "Segoe UI";margin-right:12px}i{background:#3975da;color:white;bo
 .grow{flex:1}button{border:1px solid #394c63;background:#213149;color:#e1eaf8;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer;white-space:nowrap}
 button:enabled:hover{background:#34507b}button:disabled{opacity:.5;cursor:default}
 #sync{background:#2864c7;color:white;font-weight:bold;min-width:134px;border:none;padding:10px 16px}
-nav{padding:12px 18px;gap:18px}nav div{gap:6px}nav div+div{border-left:1px solid #354258;padding-left:18px}
+nav{padding:12px 18px;gap:14px;flex-wrap:wrap}nav div{gap:6px}nav div+div{border-left:1px solid #354258;padding-left:14px}
 label,#count,#hint,footer{font-size:13px;color:#9caec6}label{margin-right:4px}
 main{display:grid;flex:1;min-height:0;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:9px;padding:0 12px}
 main.stack{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
@@ -19,3 +19,8 @@ article button{font-size:12px;padding:5px 8px}em{font:12px "Microsoft YaHei UI";
 footer{padding:9px 16px}#message{color:#b4c8e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.broadcast #sync{background:#ffbd69;color:#2f1906}body.broadcast section{border-color:#e59842}body.broadcast #message,body.broadcast #hint{color:#ffbd69}
 @media(max-width:1100px){button{padding:6px 8px}nav{gap:10px}nav div+div{padding-left:10px}article{flex-wrap:wrap}}
+
+.clipboard-menu{position:fixed;z-index:10;display:flex;flex-direction:column;gap:4px;padding:5px;min-width:170px;background:#172235;border:1px solid #394c63;border-radius:7px;box-shadow:0 5px 18px #0008}
+.clipboard-menu[hidden]{display:none}
+.clipboard-menu button{text-align:left;background:transparent;border-color:transparent}
+.clipboard-menu button:enabled:hover{background:#34507b}

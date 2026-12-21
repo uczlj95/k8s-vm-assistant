@@ -19,9 +19,90 @@ function select(i,focus=true){
  for(const [j,p] of panes)p.el.classList.toggle('selected',i===j);
  $('files').textContent='文件 · '+names[i];
  $('upload').disabled=$('download').disabled=!panes.get(i)?.online;
+ updateClipboardButtons();
  if(focus)panes.get(i)?.t.focus();
  status();
 }
+function updateClipboardButtons(){
+ const pane=panes.get(active);
+ $('copy').disabled=$('menu-copy').disabled=!pane?.t.hasSelection();
+ $('paste').disabled=$('menu-paste').disabled=!pane?.online;
+}
+function copySelection(i){
+ const pane=panes.get(i);
+ if(!pane?.t.hasSelection()){status('请先用鼠标选中要复制的文字');return;}
+ send('copy',i,encode(pane.t.getSelection()));
+}
+function requestPaste(i){
+ const pane=panes.get(i);
+ if(!pane?.online){status('请先连接当前主机');return;}
+ pane.t.focus();
+ send('paste',i);
+}
+function pasteText(i,text){
+ const pane=panes.get(i);
+ if(!pane?.online)return;
+ if(!text){status('剪贴板中没有文字');return;}
+ pane.t.paste(text);
+}
+const clipboardMenu=$('clipboard-menu');
+function closeClipboardMenu(){clipboardMenu.hidden=true;}
+function openClipboardMenu(i,event){
+ select(i,false);
+ clipboardMenu.hidden=false;
+ clipboardMenu.style.left=Math.max(0,Math.min(event.clientX,innerWidth-clipboardMenu.offsetWidth-4))+'px';
+ clipboardMenu.style.top=Math.max(0,Math.min(event.clientY,innerHeight-clipboardMenu.offsetHeight-4))+'px';
+}
+for(const id of ['copy','paste','menu-copy','menu-paste']){
+ $(id).addEventListener('mousedown',event=>event.preventDefault());
+ $(id).onclick=()=>{
+    closeClipboardMenu();
+    if(id.endsWith('copy'))copySelection(active);
+    else requestPaste(active);
+ };
+}
+document.addEventListener('pointerdown',event=>{
+ if(!clipboardMenu.contains(event.target))closeClipboardMenu();
+},true);
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!clipboardMenu.hidden){
+    closeClipboardMenu();
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+ }
+ const pane=panes.get(active);
+ if(!pane)return;
+ const key=event.key.toLowerCase();
+ let action=null;
+ if(event.ctrlKey&&event.altKey&&key==='b')action=toggle;
+ else if(event.ctrlKey&&!event.altKey&&key==='c'&&(event.shiftKey||pane.t.hasSelection()))
+    action=()=>copySelection(active);
+ else if(!event.altKey&&((event.ctrlKey&&key==='v')||(event.shiftKey&&key==='insert')))
+    action=()=>requestPaste(active);
+ if(action){
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if(!event.repeat)action();
+ }
+},true);
+// Handle browser editing events too, including clipboard requests initiated by the OS.
+document.addEventListener('copy',event=>{
+ const pane=panes.get(active);
+ if(!pane?.t.hasSelection())return;
+ event.preventDefault();
+ event.stopImmediatePropagation();
+ if(event.clipboardData)event.clipboardData.setData('text/plain',pane.t.getSelection());
+ else copySelection(active);
+},true);
+document.addEventListener('paste',event=>{
+ const pane=panes.get(active);
+ if(!pane?.online)return;
+ event.preventDefault();
+ event.stopImmediatePropagation();
+ if(event.clipboardData)pasteText(active,event.clipboardData.getData('text/plain'));
+ else requestPaste(active);
+},true);
 function toggle(){
  if($('sync').disabled){status('请先连接至少两台主机，并等待全部登录');return}
  if(main.classList.contains('large'))zoom();
@@ -62,19 +143,8 @@ function create(i,address){
  });
  t.onData(data=>{if(p.online)write(i,data,sync&&active===i)});
  t.onResize(size=>send('resize',i,size.cols,size.rows));
- t.attachCustomKeyEventHandler(e=>{
-    const k=e.key.toLowerCase();
-    if(e.ctrlKey&&((e.altKey&&k==='b')||(e.shiftKey&&['c','v'].includes(k)))){
-        e.preventDefault();
-        if(e.type==='keydown'&&!e.repeat){
-            if(k==='b')toggle();
-            if(k==='c'&&t.hasSelection())send('copy',i,encode(t.getSelection()));
-            if(k==='v')send('paste',i);
-        }
-        return false;
-    }
-    return true;
- });
+ t.onSelectionChange(()=>{if(active===i)updateClipboardButtons();});
+ screen.addEventListener('contextmenu',event=>{event.preventDefault();event.stopImmediatePropagation();openClipboardMenu(i,event);},true);
  p.observer=new ResizeObserver(()=>{if(screen.clientWidth&&screen.clientHeight)fit.fit()});p.observer.observe(screen);
 }
 chrome.webview.addEventListener('message',e=>{
@@ -89,7 +159,7 @@ chrome.webview.addEventListener('message',e=>{
  }else if(op==='error'||op==='notice')status(id);
  else if(p){
    if(op==='data')p.t.write(bytes(value));
-   if(op==='paste'&&p.online)p.t.paste(new TextDecoder().decode(bytes(value)));
+   if(op==='paste')pasteText(i,new TextDecoder().decode(bytes(value)));
    if(op==='end'){
      sync=false;p.online=p.busy=false;p.label.textContent='未连接';p.label.className='';p.action.textContent='连接';p.login.hidden=false;
      p.t.writeln('\r\n\x1b[33m连接已结束。首次使用请点「首次登录」，已授权请点「连接」。\x1b[0m');

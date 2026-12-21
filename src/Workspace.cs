@@ -103,6 +103,15 @@ sealed class Workspace:Form {
             MessageBox.Show(this,result,Node.Names[index]+" · 操作结果");
         }
     }
+    static async System.Threading.Tasks.Task<string> ReadClipboard(){
+        for(int attempt=0;;attempt++){
+            try{return Clipboard.GetText(TextDataFormat.UnicodeText);}
+            catch(System.Runtime.InteropServices.ExternalException){
+                if(attempt>=4)throw;
+            }
+            await System.Threading.Tasks.Task.Delay(40);
+        }
+    }
     async void HandleMessage(string msg){
         try{
             string[] f=msg.Split('|');
@@ -128,8 +137,18 @@ sealed class Workspace:Form {
                 case "stop":Stop(i);break;
                 case "resize":if(session!=null)session.Resize(int.Parse(f[2]),int.Parse(f[3]));break;
                 case "key":if(session!=null)await session.Send(Convert.FromBase64String(f[2]));break;
-                case "paste":if(Clipboard.ContainsText())Post("paste|"+i+"|"+Convert.ToBase64String(Encoding.UTF8.GetBytes(Clipboard.GetText())));break;
-                case "copy":Clipboard.SetText(Encoding.UTF8.GetString(Convert.FromBase64String(f[2])));break;
+                case "paste":
+                    string text=await ReadClipboard();
+                    if(string.IsNullOrEmpty(text))Post("notice|剪贴板中没有文字");
+                    else Post("paste|"+i+"|"+Convert.ToBase64String(Encoding.UTF8.GetBytes(text)));
+                    break;
+                case "copy":
+                    string selection=Encoding.UTF8.GetString(Convert.FromBase64String(f[2]));
+                    if(!string.IsNullOrEmpty(selection)){
+                        Clipboard.SetDataObject(selection,true,5,40);
+                        Post("notice|已复制选中文字");
+                    }
+                    break;
                 case "login":case "upload":case "download":
                     await RemoteTask(i,f[0]);
                     break;

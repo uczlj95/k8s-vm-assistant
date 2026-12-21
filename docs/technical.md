@@ -4,7 +4,7 @@
 
 Program.cs 统一启动 Workspace.cs。Lab.exe、--split 和 --manage 都进入同一个主页。单个 WebView2 宿主通过仅本地虚拟域名加载 ui 中的 xterm.js，禁止跳转和打开外部窗口。页面通过 WebMessage 与 WinForms 通信。每个启用节点使用 Pty.cs 创建独立 ConPTY 和 Windows OpenSSH 进程，ssh -tt 在远端启动交互 Bash。登录后通过终端标题标识就绪，窗口大小变化触发 ResizePseudoConsole。保活间隔 30 秒，连续 3 次无响应后断开。
 
-app.js 根据当前焦点及广播状态分发输入。默认关闭广播，单独处理 SSH 认证和 SCP。断开任一窗格会取消广播。关闭窗口逐个释放本窗口持有的进程句柄和伪控制台，不按进程名批量终止。退出单个窗格可重新连接，其他窗格保留当前目录。Windows Terminal 的快捷键配置不影响主页。
+app.js 根据当前焦点及广播状态分发输入。默认关闭广播，单独处理 SSH 认证和 SCP。断开任一窗格会取消广播。剪贴板操作通过 WinForms STA 线程访问 Windows 剪贴板，页面捕获复制和粘贴快捷键，并提供工具栏与右键菜单。粘贴交给 xterm.js 处理，沿用当前同步状态。关闭窗口逐个释放本窗口持有的进程句柄和伪控制台，不按进程名批量终止。退出单个窗格可重新连接，其他窗格保留当前目录。Windows Terminal 的快捷键配置不影响主页。
 
 ## 设置与认证
 
