@@ -2,7 +2,6 @@
 using System.IO;
 using System.Drawing;
 using System.Windows.Forms;
-using System.Diagnostics;
 using System.Text;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -10,6 +9,7 @@ using Microsoft.Web.WebView2.WinForms;
 sealed class Workspace:Form {
     readonly WebView2 web=new WebView2();
     readonly Pty[] sessions=new Pty[3];
+    readonly RemoteService remote=new RemoteService();
     Node[] nodes;
     bool closing;
     public Workspace(){
@@ -19,7 +19,7 @@ sealed class Workspace:Form {
         BackColor=Color.FromArgb(12,20,32);
         web.Dock=DockStyle.Fill;web.DefaultBackgroundColor=BackColor;Controls.Add(web);
         Shown+=(s,e)=>Start();
-        FormClosing+=(s,e)=>{closing=true;for(int i=0;i<3;i++)Stop(i);};
+        FormClosing+=(s,e)=>{closing=true;remote.Dispose();for(int i=0;i<3;i++)Stop(i);};
     }
     async void Start(){
         try{
@@ -69,11 +69,46 @@ sealed class Workspace:Form {
             if(!closing&&IsHandleCreated)try{BeginInvoke((Action)(()=>{if(sessions[i]==session)Stop(i);}));}catch(InvalidOperationException){}
         });
     }
+    async System.Threading.Tasks.Task RemoteTask(int index,string task) {
+        if(remote.Busy) {
+            MessageBox.Show(this,"请等待当前文件或登录操作完成。","操作进行中");
+            return;
+        }
+
+        Node node=nodes[index];
+        string result;
+        if(task=="login") {
+            if(MessageBox.Show(this,"允许将本机公钥添加至 "+node.Address+"？请核对主机指纹。密码不会保存。",
+                "首次登录",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+            string keyPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".ssh","k8s_lab");
+            if(!File.Exists(keyPath)&&!File.Exists(keyPath+".pub") &&
+                MessageBox.Show(this,"创建本机专用的无口令 Ed25519 密钥？","创建密钥",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+            Post("notice|"+Node.Names[index]+" 正在设置登录");
+            result=await remote.InstallKey(node);
+        } else {
+            bool upload=task=="upload";
+            string remotePath=upload?"./":Microsoft.VisualBasic.Interaction.InputBox("远程文件绝对路径","下载文件","/");
+            if(!upload && !System.Text.RegularExpressions.Regex.IsMatch(remotePath,@"\A/[a-zA-Z0-9_./-]*[a-zA-Z0-9_.-]\z"))return;
+            using(FileDialog dialog=upload?(FileDialog)new OpenFileDialog():new SaveFileDialog()) {
+                if(!upload)dialog.FileName=Path.GetFileName(remotePath);
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+                if(upload && MessageBox.Show(this,"上传至 "+node.Address+" 主目录，可能覆盖同名文件。",
+                    "上传",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+                Post("notice|"+Node.Names[index]+" 正在"+(upload?"上传":"下载")+"文件");
+                result=(await remote.Transfer(node,dialog.FileName,remotePath,upload)).ToString();
+            }
+        }
+        if(!closing) {
+            Post("notice|"+Node.Names[index]+" 操作结束");
+            MessageBox.Show(this,result,Node.Names[index]+" · 操作结果");
+        }
+    }
     async void HandleMessage(string msg){
         try{
             string[] f=msg.Split('|');
             if(f[0]=="init"){ListNodes();return;}
             if(f[0]=="settings"){
+                if(remote.Busy){MessageBox.Show(this,"请等待当前文件或登录操作完成。");return;}
                 Node[] saved;var active=ConfigStore.Load(out saved);
                 using(var d=new Connections(active,saved)){
                     if(d.ShowDialog(this)!=DialogResult.OK)return;
@@ -96,7 +131,7 @@ sealed class Workspace:Form {
                 case "paste":if(Clipboard.ContainsText())Post("paste|"+i+"|"+Convert.ToBase64String(Encoding.UTF8.GetBytes(Clipboard.GetText())));break;
                 case "copy":Clipboard.SetText(Encoding.UTF8.GetString(Convert.FromBase64String(f[2])));break;
                 case "login":case "upload":case "download":
-                    using(var helper=new Lab())await helper.HomeTask(i,nodes,f[0],this);
+                    await RemoteTask(i,f[0]);
                     break;
             }
         }catch(Exception ex){if(!closing)Post("error|"+ex.Message);}

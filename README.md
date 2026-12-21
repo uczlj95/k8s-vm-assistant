@@ -22,4 +22,4 @@ Vim 按 i 编辑，Esc 后输入 :wq 保存退出，:q! 放弃。top 按 q 退�
 .\bin\Lab.exe
 ```
 
-第一次构建需联网下载固定版本依赖。部署时复制整个 bin 目录，包含 ui 和 DLL。配置文件保存在 %LOCALAPPDATA%\K8sVmAssistant\nodes.txt，不含密码。详见[技术说明](docs/technical.md)。
+第一次构建需联网下载固定版本依赖。deps 只保留构建与运行所需的 DLL、终端资源和许可证。部署时复制整个 bin 目录，包含 ui 和 DLL。配置文件保存在 %LOCALAPPDATA%\K8sVmAssistant\nodes.txt，不含密码。详见[技术说明](docs/technical.md)。

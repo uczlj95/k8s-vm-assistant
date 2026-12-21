@@ -84,9 +84,9 @@ chrome.webview.addEventListener('message',e=>{
     sync=false;main.classList.remove('large');$('zoom').textContent='放大当前';
     for(const [j,item] of panes)if(item.address!==list[j]){item.observer.disconnect();item.t.dispose();item.el.remove();panes.delete(j)}
     list.forEach((addr,j)=>{if(addr&&!panes.has(j))create(j,addr);if(addr)main.append(panes.get(j).el)});
-    layout.disabled=panes.size!==3;main.style.setProperty('--n',panes.size);main.classList.toggle('stack',stacked&&panes.size===3);
+    $('layout').disabled=panes.size!==3;main.style.setProperty('--n',panes.size);main.classList.toggle('stack',stacked&&panes.size===3);
     select(list.findIndex(Boolean));requestAnimationFrame(()=>{for(const j of panes.keys())connect(j)});
- }else if(op==='error')status(id);
+ }else if(op==='error'||op==='notice')status(id);
  else if(p){
    if(op==='data')p.t.write(bytes(value));
    if(op==='paste'&&p.online)p.t.paste(new TextDecoder().decode(bytes(value)));
