@@ -1,0 +1,21 @@
+*{box-sizing:border-box}body{margin:0;background:#0c1320;color:#e0e9f5;font:14px "Microsoft YaHei UI",sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
+header,nav,footer,article,nav div,b{display:flex;align-items:center;gap:10px}
+header{padding:13px 20px;background:#172235;border-bottom:1px solid #2c3a50}
+b{font:600 20px "Segoe UI";margin-right:12px}i{background:#3975da;color:white;border-radius:7px;padding:1px 6px 6px;font:700 20px Consolas}
+.grow{flex:1}button{border:1px solid #394c63;background:#213149;color:#e1eaf8;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer;white-space:nowrap}
+button:enabled:hover{background:#34507b}button:disabled{opacity:.5;cursor:default}
+#sync{background:#2864c7;color:white;font-weight:bold;min-width:134px;border:none;padding:10px 16px}
+nav{padding:12px 18px;gap:18px}nav div{gap:6px}nav div+div{border-left:1px solid #354258;padding-left:18px}
+label,#count,#hint,footer{font-size:13px;color:#9caec6}label{margin-right:4px}
+main{display:grid;flex:1;min-height:0;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:9px;padding:0 12px}
+main.stack{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+main.stack section:first-child{grid-column:1/3}
+main.large{display:block}main.large section{height:100%}main.large section:not(.selected){display:none}
+section{min-width:0;min-height:0;background:#0b111c;border:2px solid #26374c;border-radius:9px;overflow:hidden;display:flex;flex-direction:column}
+section.selected{border-color:#528ff6}article{background:#172235;padding:8px 10px;gap:7px}
+strong{font:600 16px Consolas}small{display:block;color:#a6b8d1;font:12px Consolas;margin-top:3px}
+article button{font-size:12px;padding:5px 8px}em{font:12px "Microsoft YaHei UI";color:#e8b776}em.ok{color:#59d9ae}
+.screen{flex:1;min-height:0;margin:9px 3px 6px 9px;overflow:hidden}
+footer{padding:9px 16px}#message{color:#b4c8e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.broadcast #sync{background:#ffbd69;color:#2f1906}body.broadcast section{border-color:#e59842}body.broadcast #message,body.broadcast #hint{color:#ffbd69}
+@media(max-width:1100px){button{padding:6px 8px}nav{gap:10px}nav div+div{padding-left:10px}article{flex-wrap:wrap}}

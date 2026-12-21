@@ -11,3 +11,4 @@ k8s_lab*
 kubeconfig*
 local/
 *.log
+deps/

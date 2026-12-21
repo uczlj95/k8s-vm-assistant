@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'">
+<link rel="stylesheet" href="xterm.css"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><b><i>›_</i> K8s Lab</b><span id="count"></span><span class="grow"></span><span id="hint">点击窗格后输入命令</span><button id="sync">同步输入　关</button></header>
+<nav>
+<div><label>连接</label><button id="settings">主机设置</button><button id="all">连接未登录主机</button></div>
+<div><label>终端</label><button id="layout">切换布局</button><button id="zoom">放大当前</button><button id="clear">清屏</button></div>
+<div><label id="files">文件</label><button id="upload">上传</button><button id="download">下载</button></div>
+</nav>
+<main></main>
+<footer><span id="message">单独输入</span><span class="grow"></span>Ctrl + Alt + B　同步开关　　Ctrl + Shift + C / V　复制 / 粘贴</footer>
+<script src="xterm.js"></script><script src="addon-fit.js"></script><script src="app.js"></script></body></html>

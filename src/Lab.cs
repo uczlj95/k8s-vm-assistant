@@ -129,7 +129,7 @@ class Lab:Form {
  Print(i,state[i].Text,good?Color.Aquamarine:Color.LightSalmon);
  if(!good && p.ExitCode==255)Print(i,ask?"登录未完成，请检查密码和上方提示。":"SSH 连接异常，请点击重新检查。",Color.Gold);
  }catch(Exception ex){Print(i,ex.Message,Color.Salmon);state[i].Text="执行异常";try{p.Kill();}catch{}}
- finally{buffers[i].Flush();jobs[i]=null;p.Dispose();if(ask&&!IsDisposed)Probe(i);}
+ finally{buffers[i].Flush();jobs[i]=null;p.Dispose();if(ask&&Visible&&!IsDisposed)Probe(i);}
  }
  int[] Targets(bool one=false,bool check=true){
  var ids=Enumerable.Range(0,3).Where(i=>nodes[i]!=null&&pick[i].Checked).ToArray();
@@ -185,7 +185,20 @@ class Lab:Form {
  string local="\""+d.FileName+"\"",remote=nodes[i].Target+":"+path;
  Run(i,"scp",opts+nodes[i].Options+"-o BatchMode=yes -o StrictHostKeyChecking=yes "+(upload?local+" "+remote:remote+" "+local),null,(upload?"上传 ":"下载 ")+d.FileName);
  }
- Lab(){
+ public async Task HomeTask(int i,Node[] current,string task,Form owner){
+    nodes=current;
+    for(int j=0;j<3;j++)pick[j].Checked=i==j;
+    ready[i]=true;
+    if(task=="login"){
+        if(MessageBox.Show(owner,"允许将本机公钥添加至 "+current[i].Address+"？请先核对主机指纹。密码不会保存。","首次登录",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+        Setup(i);
+    }else Transfer(task=="upload");
+    while(jobs[i]!=null&&!owner.IsDisposed)await Task.Delay(100);
+    if(!owner.IsDisposed&&log[i].TextLength>0)
+        MessageBox.Show(owner,log[i].Text+(task=="login"?"\n成功后请点对应终端的「连接」。":""),Node.Names[i]+" · 操作结果");
+    foreach(var b in buffers)b.Dispose();
+ }
+ public Lab(){
  Text="K8s Lab   /   虚拟机助手";Font=new Font("Microsoft YaHei UI",10);Size=new Size(1190,730);MinimumSize=new Size(850,580);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.AliceBlue;
  var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=7,Padding=new Padding(10)};
  Controls.Add(grid);
@@ -231,18 +244,7 @@ class Lab:Form {
  var ok=new Button{Top=85,Left=330,Text="确定",DialogResult=DialogResult.OK};
  f.Controls.AddRange(new Control[]{new Label{Text=prompt.Contains("password")?"请输入虚拟机账户密码（仅本次使用）":prompt,Left=15,Top=10,Width=430,Height=35},pass,ok});f.AcceptButton=ok;
  if(f.ShowDialog()==DialogResult.OK)Console.WriteLine(pass.Text);else Environment.ExitCode=1;}return;}
- if(args.Length==0||args[0]=="--split"){
-    try{
-        if(File.Exists(ConfigStore.FileName)){
-            SplitTerminal.Open(ConfigStore.Active());
-            return;
-        }
-        using(var setup=new Connections(null,null)){
-            if(setup.ShowDialog()==DialogResult.OK)SplitTerminal.Open(setup.Result);
-        }
-        return;
-    }catch(Exception ex){MessageBox.Show("无法打开常驻分屏，将进入管理界面。\n"+ex.Message);}
- }
+ if(args.Length==0||args[0]=="--split"||args[0]=="--manage"){Application.Run(new Workspace());return;}
  if(args.Length>0&&args[0]=="--upload"){
     try{
         if(!File.Exists(ConfigStore.FileName)){MessageBox.Show("请先保存连接设置，再重新启动此操作。");Application.Run(new Lab());return;}

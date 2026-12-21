@@ -1,39 +1,17 @@
 # 技术说明
 
-## 运行结构
+## 主页与会话
 
-src/Connections.cs 管理设置窗口，Node.cs 校验节点，ConfigStore.cs 读写配置，RemoteService.cs 管理端口检测和按需创建的子进程，OutputBuffer.cs 负责批量显示。src/Lab.cs 包含 WinForms 主窗口、网络探测、子进程管理和 SSH 密码提示窗口。build.ps1 调用系统自带的 64 位 Framework C# 编译器，引用 Microsoft.VisualBasic 的输入框组件，无需安装 NuGet 包。程序直接调用 Windows OpenSSH，不依赖 Kubernetes API，集群初始化前也可使用。
+Lab.exe、--split 和 --manage 共用 Workspace.cs。单个 WebView2 宿主通过仅本地虚拟域名加载 ui 中的 xterm.js，禁止跳转和打开外部窗口。页面通过 WebMessage 与 WinForms 通信。每个启用节点使用 Pty.cs 创建独立 ConPTY 和 Windows OpenSSH 进程，ssh -tt 在远端启动交互 Bash。登录后通过终端标题标识就绪，窗口大小变化触发 ResizePseudoConsole。保活间隔 30 秒，连续 3 次无响应后断开。
 
-| 入口 | 行为 |
-| --- | --- |
-| Probe | 保存设置或点击「检查登录」时，用 SSH 执行 true 验证登录权限，不做后台轮询。 |
-| Execute | 读取勾选项，多机确认后逐台启动异步任务。同一主机已有任务时拒绝重复启动。 |
-| RemoteService.Execute / Drain | 通过标准输入传入 UTF-8 脚本，分别异步读取 stdout 和 stderr，等待两路结束与进程退出。 |
-| Setup | 读取本机公钥，调用 SSH 在远端用户目录创建 .ssh 并按行去重追加 authorized_keys。 |
-| Transfer | 通过 scp 单机上传至登录用户主目录 或按远程绝对路径下载。下载路径限英文、数字、点、斜线、下划线和短横线。 |
-| K8s.cmd | 通过 --split 读取已保存的设置，在 Windows Terminal 中为每个启用的节点打开窗格。 |
+app.js 根据当前焦点及广播状态分发输入。默认关闭广播，单独处理 SSH 认证和 SCP。断开任一窗格会取消广播。关闭窗口逐个释放本窗口持有的进程句柄和伪控制台，不按进程名批量终止。退出单个窗格可重新连接，其他窗格保留当前目录。Windows Terminal 的快捷键配置不影响主页。
 
-## 认证与地址迁移
+## 设置与认证
 
-1. 打开助手，勾选所需节点并填写 IPv4、用户名、端口。首次预填实验地址，端口默认为 22。请核对虚拟机实际地址，避免与宿主机冲突。同一 IP 可通过不同端口访问多台转发主机。
-2. 保存时按 master、node1、node2 的顺序写入 `%LOCALAPPDATA%\K8sVmAssistant\nodes.txt`。每行格式为 IP|用户名|端口，停用节点在行首添加 ! 保留设置，兼容旧版用短横线表示空行的格式。旧版本无法解析带 ! 的行。采用同目录临时文件替换，密码和密钥不会写入此文件。首次取消会退出；运行期间取消保留当前设置。
-3. SSH、SCP、交互终端和分屏均使用指定用户与 IP，传入 Port 和 IdentityFile。通过 -F none 忽略旧 SSH 别名，修改界面不会覆盖用户的 SSH 配置。examples/ssh_config 仅供独立命令行参考。VS Code 任务通过 --upload 读取已保存的 master。
-4. 在虚拟机控制台运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`，核对首次连接显示的对应指纹。主机密钥变更时先查明原因。
-5. 在助手中只勾选一台，点击「首次登录」。若本机没有专用密钥，可确认生成无口令的 Ed25519 密钥对，路径为用户目录下的 .ssh/k8s_lab 和 .ssh/k8s_lab.pub。请保护私钥。已有密钥不会被覆盖。公钥注释须为 k8s-lab。带口令私钥请先加载到 ssh-agent。
-6. 安装公钥时由 SSH_ASKPASS 调用同一程序的提示窗口。Setup-SSH.cmd 也会进入助手。日常命令启用 BatchMode 和严格主机检查。点击「查看用户和 IP」检查 whoami、hostname 和网卡地址。改地址前需等当前任务结束，保存后会清空旧输出并重新检测。已单独打开的终端仍保持原连接。
+ConfigStore.cs 在 %LOCALAPPDATA%\K8sVmAssistant\nodes.txt 读写 master、node1、node2。每行格式为 IP|用户名|端口，停用时前置 !，空节点用 -。临时文件写入后替换。修改地址会断开变更节点的连接。WebView2 用户数据放在同一目录的 WebView 子目录。
 
-## 输出与故障定位
+首次登录前可在虚拟机控制台用 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 核对指纹。助手通过 SSH_ASKPASS 获取密码，公钥追加到远端账户的 authorized_keys。本机密钥路径为用户目录下 .ssh/k8s_lab。主会话只使用已知主机与非交互认证，不向终端广播登录密码。进入 shell 后主动输入的任何内容都会受同步开关控制。
 
-- 使用 ssh 运行 bash -s，每次调用独立。脚本默认返回最后一条命令的状态，要求前一步成功才继续时使用 &&。命令文本也会显示在窗口中，请勿把密码或令牌写进命令。
-- 两条输出流分别按最多 4096 字符读取，相对顺序不保证。相同颜色的输出每约 80 毫秒或达到 8192 字符时刷新，切换颜色或结束任务时立即刷新。单栏超过约 3.2 万字符时滚动淘汰旧内容。子进程退出通过 Exited 事件通知，不单独占用线程等待。窗口内容不自动写入日志文件。
-- 退出码 0 表示进程报告成功。255 常见于 SSH 连接或认证失败，请结合错误文本判断。连接超时为 6 秒，远端命令本身没有总时限。「断开任务」只终止本地连接，远程后台进程可能继续运行。
-- 端口不可达时先在控制台检查 `ip -4 addr` 和 `systemctl status sshd`。认证失败时核对用户、密钥、远端 .ssh 目录权限 700 与 authorized_keys 权限 600。
-- 默认实验用户为 root，适合隔离实验网。上传前核对目标路径，避免覆盖文件。不要将含凭据的配置加入版本控制。
+## 构建与验证
 
-## 测试边界
-
-tests/Check.cs 先检查配置读写、节点停用、重复地址、端口和用户名校验，再在隐藏窗体中通过反射调用实际 Run 方法，启动三个本地 cmd 子进程，检查各栏独立输出与退出码 0、1、2。最长等待 15 秒。测试不连接虚拟机，不验证密码弹窗、真实 SSH、SCP 或分屏。修改方法签名、字段或状态文字时需同步维护断言。GitHub Actions 在推送、拉取请求或手动触发时运行相同测试。
-
-## 常驻分屏
-
-Lab.exe 默认和 --split 均调用 SplitTerminal.Open，按启用顺序创建交互式 ssh -tt 窗格。空闲时每 30 秒发送 SSH 保活消息，连续 3 次无响应后断开。按配置生成窗口标记，重复打开时尝试激活同一 Windows Terminal 窗口。切换到其他标签、更改标题或关闭部分窗格后，窗口匹配可能失效。修改地址不影响已打开的连接。--manage 保留按需执行、查看退出码、文件传输和密钥管理。
+restore.ps1 恢复 WebView2 SDK 1.0.2903.40、xterm.js 5.5.0 和 addon-fit 0.10.0，校验下载包 SHA256。首次构建后可复用 deps 目录。build.ps1 生成 x64 WinForms 程序与本地资源。需安装 WebView2 运行时。同步或关闭验收应在实验环境中验证各窗格的 hostname、Vim 空白缓冲区、top 以及关闭前后的 SSH 子进程。自动检查覆盖配置读写、旧版命令处理和输出，不等同于真实 SSH 端到端测试。
