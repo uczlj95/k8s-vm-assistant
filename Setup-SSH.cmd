@@ -1,2 +1,1 @@
-@echo off
-start "" "%~dp0bin\Lab.exe" --manage
+@call "%~dp0Start.cmd"

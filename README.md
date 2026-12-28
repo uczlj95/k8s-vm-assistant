@@ -1,6 +1,16 @@
-# K8s 虚拟机助手
+﻿# K8s 虚拟机助手
 
-双击桌面「K8s 虚拟机助手」，直接在主页使用三个常驻 SSH 终端。已配置的节点会自动尝试密钥登录。无需打开 Windows Terminal。
+双击项目根目录的 Start.cmd，直接在主页使用三个常驻 SSH 终端。已配置的节点会自动尝试密钥登录。无需打开 Windows Terminal。
+
+## Windows 一键启动
+
+1. [下载最新版源码 ZIP](https://github.com/uczlj95/k8s-vm-assistant/archive/refs/heads/main.zip)，或在 GitHub 仓库点击 **Code → Download ZIP**。
+2. 右键 ZIP 选择「全部解压」，打开包含 build.ps1 的目录。
+3. 双击 **Start.cmd**。首次运行会从 NuGet 和 npm 下载依赖、校验 SHA256、编译并启动。以后可直接双击同一文件。无需安装 Git、Node.js 或 Visual Studio。
+
+运行环境为 Windows 10 1809 及以上 x64、.NET Framework 4.8、Windows OpenSSH 客户端和 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。首次构建需联网。启动失败时窗口会保留报错，便于排查。
+
+首次使用请填写虚拟机 IP、SSH 用户和端口。更新时关闭旧窗口，将新版 ZIP 解压到新目录，再双击 Start.cmd。主机配置保存在用户目录，升级后自动读取。要制作离线运行包，可将首次构建生成的整个 bin 文件夹复制到目标电脑，再打开 Lab.exe。
 
 ## 使用
 
